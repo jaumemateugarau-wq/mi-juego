@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Mini Clash Royale ULTRA+ Mejorado</title>
+<style>
+body { font-family: Arial; text-align:center; background:#1a1a1a; color:white; }
+#arena { width:600px; height:300px; margin:auto; border:2px solid white; position:relative; background:#2c5; overflow:hidden; }
+.troop { width:20px; height:20px; position:absolute; border-radius:50%; }
+.player { background:blue; }
+.enemy { background:red; }
+.tower { position:absolute; width:40px; height:40px; background:gray; text-align:center; font-size:10px; }
+.card { display:inline-block; padding:10px; border:1px solid white; margin:5px; cursor:pointer; }
+.selected { border:2px solid yellow; }
+button { padding:10px; margin:5px; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>Mini Clash Royale ULTRA+ Mejorado</h1>
+<p>Copas: <span id="trophies">0</span></p>
+<p>Elixir: <span id="elixir">10</span></p>
+<div id="arena"></div>
+<h2>Cartas</h2>
+<div id="cards"></div>
+<button onclick="spawnTroop()">Enviar tropa</button>
+<button onclick="resetGame()">Nueva partida</button>
+<h2>Cofres</h2>
+<p id="chest">Abre cofres para desbloquear cartas!</p>
+<script>
+let trophies=0;
+let elixir=10;
+let selectedCard=null;
+let unlockedCards=['Caballero','Gigante','Mago'];
+let cards=[
+{name:'Caballero',hp:50,damage:6,cost:3,speed:1.5},
+{name:'Gigante',hp:80,damage:10,cost:5,speed:0.7},
+{name:'Mago',hp:30,damage:8,cost:4,speed:1},
+{name:'Arquero',hp:25,damage:5,cost:2,speed:1.8}
+];
+
+let troops=[],enemyTroops=[],towers=[];
+let lastSpawn=0;
+let gameEnded=false;
+
+function createTower(x,y,team){
+ let t=document.createElement('div');
+ t.className='tower';
+ t.style.left=x+'px';
+ t.style.top=y+'px';
+ t.innerText='100';
+ document.getElementById('arena').appendChild(t);
+ towers.push({el:t,x,y,hp:100,team});
+}
+
+function setup(){
+ createTower(550,50,'enemy');
+ createTower(550,200,'enemy');
+ createTower(10,50,'player');
+ createTower(10,200,'player');
+}
+
+function renderCards(){
+ let div=document.getElementById('cards');
+ div.innerHTML='';
+ cards.forEach(c=>{
+  if(unlockedCards.includes(c.name)){
+   let el=document.createElement('div');
+   el.className='card';
+   el.innerText=c.name+' ('+c.cost+')';
+   el.onclick=()=>{selectedCard=c; highlight(el)};
+   div.appendChild(el);
+  }
+ });
+}
+
+function highlight(el){
+ document.querySelectorAll('.card').forEach(c=>c.classList.remove('selected'));
+ el.classList.add('selected');
+}
+
+function spawnTroop(){
+ if(gameEnded) return;
+ let now=Date.now();
+ if(now-lastSpawn<5000) return alert('Espera 5 segundos antes de enviar otra tropa');
+ if(!selectedCard) return alert('Elige carta');
+ if(elixir<selectedCard.cost) return alert('Sin elixir');
+ elixir-=selectedCard.cost;
+ lastSpawn=now;
+ let el=document.createElement('div');
+ el.className='troop player';
+ el.style.left='50px';
+ el.style.top=Math.random()*260+'px';
+ document.getElementById('arena').appendChild(el);
+ troops.push({...selectedCard,el,x:50});
+ playSound('spawn');
+}
+
+function spawnEnemy(){
+ if(gameEnded) return;
+ if(Math.random()<0.5) return;
+ let c=cards[Math.floor(Math.random()*cards.length)];
+ let el=document.createElement('div');
+ el.className='troop enemy';
+ el.style.left='520px';
+ el.style.top=Math.random()*260+'px';
+ document.getElementById('arena').appendChild(el);
+ enemyTroops.push({...c,el,x:520});
+}
+setInterval(spawnEnemy,5000);
+
+function move(){
+ if(gameEnded) return;
+ function fight(t1,t2){
+  if(Math.abs(t1.x-t2.x)<25 && Math.abs(parseInt(t1.el.style.top)-parseInt(t2.el.style.top))<25){
+   t1.hp-=t2.damage;
+   t2.hp-=t1.damage;
+   updateTroop(t1); updateTroop(t2);
+  }
+ }
+ troops.forEach(t=>{
+  t.x+=t.speed*1.5;
+  t.el.style.left=t.x+'px';
+  enemyTroops.forEach(e=>fight(t,e));
+  towers.forEach(tw=>{if(tw.team==='enemy' && Math.abs(t.x-tw.x)<25) {tw.hp-=t.damage; tw.el.innerText=Math.floor(tw.hp);}});
+ });
+ enemyTroops.forEach(t=>{
+  t.x-=t.speed*1.2;
+  t.el.style.left=t.x+'px';
+  troops.forEach(p=>fight(t,p));
+  towers.forEach(tw=>{if(tw.team==='player' && Math.abs(t.x-tw.x)<25){tw.hp-=t.damage; tw.el.innerText=Math.floor(tw.hp);}});
+ });
+ troops=troops.filter(t=>t.hp>0);
+ enemyTroops=enemyTroops.filter(t=>t.hp>0);
+}
+setInterval(move,50);
+
+function updateTroop(t){ if(t.hp<=0) t.el.remove(); }
+function regen(){ if(elixir<10) elixir+=0.1; document.getElementById('elixir').innerText=elixir.toFixed(1); }
+setInterval(regen,100);
+
+function checkGame(){
+ if(gameEnded) return;
+ towers.forEach(t=>{
+  if(t.hp<=0){
+   gameEnded=true;
+   if(t.team==='enemy'){ trophies+=30; playSound('win'); openChest(); alert('GANASTE'); }
+   else { trophies-=28; playSound('lose'); alert('PERDISTE'); }
+  }
+ });
+ document.getElementById('trophies').innerText=trophies;
+}
+setInterval(checkGame,500);
+
+function resetGame(){
+ gameEnded=false;
+ troops.forEach(t=>t.el.remove());
+ enemyTroops.forEach(t=>t.el.remove());
+ troops=[]; enemyTroops=[];
+ towers.forEach(t=>t.el.remove());
+ towers=[];
+ elixir=10;
+ lastSpawn=0;
+ setup(); renderCards(); document.getElementById('trophies').innerText=trophies;
+}
+
+function playSound(type){
+ let audio=new Audio();
+ if(type==='spawn') audio.src='https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg';
+ if(type==='win') audio.src='https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg';
+ if(type==='lose') audio.src='https://actions.google.com/sounds/v1/cartoon/boing.ogg';
+ audio.play();
+}
+
+function openChest(){
+ let newCards=['Arquero','MiniP.E.K.K.A'];
+ newCards.forEach(c=>{if(!unlockedCards.includes(c)) unlockedCards.push(c);});
+ document.getElementById('chest').innerText='¡Nuevos desbloqueos: '+newCards.join(', ')+'!';
+ renderCards();
+}
+
+setup();
+renderCards();
+</script>
+</body>
+</html>
+
+
+
+
+
+
